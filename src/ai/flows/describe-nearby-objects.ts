@@ -30,6 +30,12 @@ const ObjectDescriptionSchema = z.object({
 });
 
 const DescribeNearbyObjectsOutputSchema = z.object({
+  text: z.string().describe("The full text description of the scene."),
+  summary: z.string().describe("A concise summary of the scene."),
+  objects: z.array(z.object({
+    name: z.string(),
+    description: z.string(),
+  })).describe("A list of detected objects."),
   audioDataUri: z.string().describe('The audio description of the scene as a data URI.'),
 });
 export type DescribeNearbyObjectsOutput = z.infer<typeof DescribeNearbyObjectsOutputSchema>;
@@ -94,7 +100,11 @@ const describeNearbyObjectsFlow = ai.defineFlow(
       media.url.substring(media.url.indexOf(',') + 1),
       'base64'
     );
+
     return {
+      text: descriptionText,
+      summary: output.summary,
+      objects: output.objects,
       audioDataUri: 'data:audio/wav;base64,' + (await toWav(audioBuffer)),
     };
   }
