@@ -88,68 +88,59 @@ const describeNearbyObjectsFlow = ai.defineFlow(
       const objectDescriptions = output.objects.map(obj => `${obj.name} ${obj.description}`).join('. ');
       descriptionText = `${output.summary}. You see: ${objectDescriptions}`;
     }
-
-    // Generate English audio
-    const { media: englishAudio } = await ai.generate({
-      model: 'googleai/gemini-2.5-flash-preview-tts',
-      config: {
-        responseModalities: ['AUDIO'],
-        speechConfig: {
-          voiceConfig: {
-            prebuiltVoiceConfig: { voiceName: 'Algenib' },
-          },
-        },
-      },
-      prompt: descriptionText
-    });
-
-    if (!englishAudio) {
-      throw new Error('no english media returned');
-    }
-
-    const englishAudioBuffer = Buffer.from(
-      englishAudio.url.substring(englishAudio.url.indexOf(',') + 1),
-      'base64'
-    );
-
-    // Translate to Kannada
+    
     const { text: kannadaText } = await ai.generate({
-      prompt: `Translate the following text to Kannada: ${descriptionText}`
+      prompt: `Translate the following text to Kannada. Only provide the translation, nothing else:\n\n${descriptionText}`
     });
 
     if (!kannadaText) {
       throw new Error('Failed to translate to Kannada.');
     }
 
-    // Generate Kannada audio
-    const { media: kannadaAudio } = await ai.generate({
-      model: 'googleai/gemini-2.5-flash-preview-tts',
-      config: {
-        responseModalities: ['AUDIO'],
-        speechConfig: {
-          voiceConfig: {
-            prebuiltVoiceConfig: { voiceName: 'Algenib' },
-          },
-        },
-      },
-      prompt: kannadaText
-    });
-    
+    const [englishAudioResponse, kannadaAudioResponse] = await Promise.all([
+        ai.generate({
+            model: 'googleai/gemini-2.5-flash-preview-tts',
+            config: {
+                responseModalities: ['AUDIO'],
+                speechConfig: {
+                    voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Algenib' } },
+                },
+            },
+            prompt: descriptionText
+        }),
+        ai.generate({
+            model: 'googleai/gemini-2.5-flash-preview-tts',
+            config: {
+                responseModalities: ['AUDIO'],
+                speechConfig: {
+                    voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Algenib' } },
+                },
+            },
+            prompt: kannadaText
+        })
+    ]);
+
+    const englishAudio = englishAudioResponse.media;
+    if (!englishAudio) {
+      throw new Error('no english media returned');
+    }
+
+    const kannadaAudio = kannadaAudioResponse.media;
     if (!kannadaAudio) {
         throw new Error('no kannada media returned');
     }
-
-    const kannadaAudioBuffer = Buffer.from(
-      kannadaAudio.url.substring(kannadaAudio.url.indexOf(',') + 1),
-      'base64'
-    );
-
+    
+    const [englishAudioWav, kannadaAudioWav] = await Promise.all([
+        toWav(Buffer.from(englishAudio.url.substring(englishAudio.url.indexOf(',') + 1), 'base64')),
+        toWav(Buffer.from(kannadaAudio.url.substring(kannadaAudio.url.indexOf(',') + 1), 'base64'))
+    ]);
+    
     return {
       text: descriptionText,
       summary: output.summary,
       objects: output.objects,
-      audioDataUri: 'data:audio/wav;base64,' + (await toWav(englishAudioBuffer)),
-      kannadaAudioDataUri: 'data:audio/wav;base64,' + (await toWav(kannadaAudioBuffer)),
+      audioDataUri: 'data:audio/wav;base64,' + englishAudioWav,
+      kannadaAudioDataUri: 'data:audio/wav;base64,' + kannadaAudioWav,
     };
   }
 );
