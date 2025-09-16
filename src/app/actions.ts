@@ -4,7 +4,7 @@ import { describeNearbyObjects } from '@/ai/flows/describe-nearby-objects';
 import { z } from 'zod';
 
 const processImageSchema = z.object({
-  photoDataUri: z.string().startsWith('data:image/jpeg;base64,'),
+  photoDataUri: z.string().startsWith('data:image/'),
 });
 
 export async function processImage(input: { photoDataUri: string }) {

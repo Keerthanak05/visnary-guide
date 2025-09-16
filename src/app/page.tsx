@@ -105,9 +105,9 @@ export default function Home() {
       audioRef.current.play();
       setStatus('speaking');
     } else {
-      setStatus('idle');
+      setStatus(mode === 'finder' ? 'idle' : 'scanning');
     }
-  }, [status, toast]);
+  }, [status, toast, mode]);
 
 
   const captureAndProcess = useCallback(async () => {
