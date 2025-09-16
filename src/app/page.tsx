@@ -52,6 +52,7 @@ export default function Home() {
         webcamRef.current.srcObject = stream;
         webcamRef.current.onloadedmetadata = () => {
           setIsDetecting(true);
+          setStatus('scanning');
         };
       }
     } catch (err) {
@@ -115,7 +116,6 @@ export default function Home() {
 
   useEffect(() => {
     if (isDetecting && mode === 'navigation') {
-      setStatus('scanning');
       captureAndProcess(); // Initial capture
       detectionIntervalRef.current = setInterval(captureAndProcess, 5000); // Capture every 5 seconds
     } else {
@@ -182,7 +182,7 @@ export default function Home() {
               className="h-full w-full object-cover"
             />
             <canvas ref={canvasRef} className="hidden" />
-            {isDetecting && hasCameraPermission === false && (
+            {hasCameraPermission === false && (
               <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/70 text-primary-foreground p-4">
                  <Alert variant="destructive" className="max-w-md">
                   <AlertTriangle className="h-4 w-4" />
@@ -193,7 +193,7 @@ export default function Home() {
                 </Alert>
               </div>
             )}
-            {!isDetecting && status !== 'initializing' &&(
+            {!isDetecting && status !== 'initializing' && hasCameraPermission !== false && (
               <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/60 text-primary-foreground p-4">
                 <Camera className="h-16 w-16 mb-4 opacity-70" />
                 <p className="text-center font-semibold">Camera is off</p>
@@ -206,7 +206,7 @@ export default function Home() {
             </div>
           </div>
 
-          {isDetecting && hasCameraPermission === false && (
+          {hasCameraPermission === false && (
              <Alert variant="destructive">
               <AlertTriangle className="h-4 w-4" />
               <AlertTitle>Camera Access Required</AlertTitle>
@@ -242,6 +242,7 @@ export default function Home() {
             className="w-full text-lg py-7"
             size="lg"
             variant={isDetecting ? "destructive" : "default"}
+            disabled={status === 'initializing' || hasCameraPermission === false}
           >
             {isDetecting ? (
               <>
@@ -262,5 +263,3 @@ export default function Home() {
     </main>
   );
 }
-
-    
