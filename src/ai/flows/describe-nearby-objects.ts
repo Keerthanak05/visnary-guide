@@ -96,7 +96,7 @@ const describeNearbyObjectsFlow = ai.defineFlow(
     if (!kannadaText) {
       throw new Error('Failed to translate to Kannada.');
     }
-
+    
     const [englishAudioResponse, kannadaAudioResponse] = await Promise.all([
         ai.generate({
             model: 'googleai/gemini-2.5-flash-preview-tts',
@@ -113,7 +113,7 @@ const describeNearbyObjectsFlow = ai.defineFlow(
             config: {
                 responseModalities: ['AUDIO'],
                 speechConfig: {
-                    voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Algenib' } },
+                    voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Achernar' } },
                 },
             },
             prompt: kannadaText
