@@ -23,13 +23,13 @@ interface AnalysisResult {
 }
 
 const statusInfo: Record<Status, { text: string; icon: React.ReactNode }> = {
-  idle: { text: "Ready to start", icon: <Power className="h-5 w-5" /> },
+  idle: { text: "Ready", icon: <Power className="h-5 w-5" /> },
   initializing: { text: "Starting camera...", icon: <Loader2 className="h-5 w-5 animate-spin" /> },
-  scanning: { text: "Scanning environment...", icon: <Zap className="h-5 w-5 text-green-400" /> },
+  scanning: { text: "Scanning...", icon: <Zap className="h-5 w-5 text-green-400" /> },
   analyzing: { text: "Analyzing...", icon: <Loader2 className="h-5 w-5 animate-spin text-accent" /> },
   speaking: { text: "Speaking...", icon: <Mic className="h-5 w-5 text-blue-400" /> },
-  stopped: { text: "Paused. Press Start to resume.", icon: <PowerOff className="h-5 w-5" /> },
-  error: { text: "An error occurred. Please try again.", icon: <Info className="h-5 w-5 text-destructive" /> },
+  stopped: { text: "Paused", icon: <PowerOff className="h-5 w-5" /> },
+  error: { text: "Error", icon: <Info className="h-5 w-5 text-destructive" /> },
 };
 
 export default function Home() {
@@ -116,9 +116,9 @@ export default function Home() {
       audioRef.current.play();
       setStatus('speaking');
     } else {
-      setStatus(isDetecting ? 'scanning' : 'idle');
+       setStatus(isDetecting ? 'scanning' : (mode === 'finder' ? 'idle' : 'stopped'));
     }
-  }, [status, toast, isDetecting]);
+  }, [status, toast, isDetecting, mode]);
 
 
   const captureAndProcess = useCallback(async () => {
@@ -158,7 +158,11 @@ export default function Home() {
         setStatus(isDetecting ? 'scanning' : (mode === 'finder' ? 'idle' : 'stopped'));
       };
       audioRef.current.addEventListener('ended', handleAudioEnd);
-      return () => audioRef.current?.removeEventListener('ended', handleAudioEnd);
+      return () => {
+        if (audioRef.current) {
+          audioRef.current.removeEventListener('ended', handleAudioEnd);
+        }
+      };
     }
   }, [isDetecting, mode]);
 
@@ -184,6 +188,7 @@ export default function Home() {
         const dataUri = e.target?.result as string;
         setUploadedImage(dataUri);
         setAnalysisResult(null);
+        setStatus('idle');
       };
       reader.readAsDataURL(file);
     }
@@ -310,7 +315,7 @@ export default function Home() {
             <div className="aspect-video w-full bg-muted rounded-lg overflow-hidden relative border">
               {renderImagePreview()}
               <canvas ref={canvasRef} className="hidden" />
-              {hasCameraPermission === false && mode === 'navigation' && !isDetecting && (
+              {hasCameraPermission === false && mode === 'navigation' && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/70 text-primary-foreground p-4">
                   <Alert variant="destructive" className="max-w-md">
                     <AlertTriangle className="h-4 w-4" />
@@ -321,7 +326,7 @@ export default function Home() {
                   </Alert>
                 </div>
               )}
-               {(isDetecting || (mode === 'finder' && status !== 'idle' && status !== 'stopped')) && (
+               {(status !== 'idle' && status !== 'stopped') && (
                 <div className="absolute bottom-2 left-2 bg-black/60 text-white px-3 py-1.5 rounded-full text-sm flex items-center gap-2 shadow-lg">
                   {CurrentStatus.icon}
                   <span className="font-medium">{CurrentStatus.text}</span>
