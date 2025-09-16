@@ -97,50 +97,41 @@ const describeNearbyObjectsFlow = ai.defineFlow(
       throw new Error('Failed to translate to Kannada.');
     }
     
-    const [englishAudioResponse, kannadaAudioResponse] = await Promise.all([
-        ai.generate({
-            model: 'googleai/gemini-2.5-flash-preview-tts',
-            config: {
-                responseModalities: ['AUDIO'],
-                speechConfig: {
-                    voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Algenib' } },
+    const { media } = await ai.generate({
+        model: 'googleai/gemini-2.5-flash-preview-tts',
+        config: {
+            responseModalities: ['AUDIO'],
+            speechConfig: {
+                multiSpeakerVoiceConfig: {
+                    speakerVoiceConfigs: [
+                      {
+                        speaker: 'Speaker1',
+                        voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Algenib' } },
+                      },
+                      {
+                        speaker: 'Speaker2',
+                        voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Achernar' } },
+                      },
+                    ],
                 },
             },
-            prompt: descriptionText
-        }),
-        ai.generate({
-            model: 'googleai/gemini-2.5-flash-preview-tts',
-            config: {
-                responseModalities: ['AUDIO'],
-                speechConfig: {
-                    voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Achernar' } },
-                },
-            },
-            prompt: kannadaText
-        })
-    ]);
+        },
+        prompt: `Speaker1: ${descriptionText} Speaker2: ${kannadaText}`
+    });
 
-    const englishAudio = englishAudioResponse.media;
-    if (!englishAudio) {
-      throw new Error('no english media returned');
-    }
-
-    const kannadaAudio = kannadaAudioResponse.media;
-    if (!kannadaAudio) {
-        throw new Error('no kannada media returned');
+    const audio = media;
+    if (!audio) {
+      throw new Error('no media returned');
     }
     
-    const [englishAudioWav, kannadaAudioWav] = await Promise.all([
-        toWav(Buffer.from(englishAudio.url.substring(englishAudio.url.indexOf(',') + 1), 'base64')),
-        toWav(Buffer.from(kannadaAudio.url.substring(kannadaAudio.url.indexOf(',') + 1), 'base64'))
-    ]);
+    const audioWav = await toWav(Buffer.from(audio.url.substring(audio.url.indexOf(',') + 1), 'base64'));
     
     return {
       text: descriptionText,
       summary: output.summary,
       objects: output.objects,
-      audioDataUri: 'data:audio/wav;base64,' + englishAudioWav,
-      kannadaAudioDataUri: 'data:audio/wav;base64,' + kannadaAudioWav,
+      audioDataUri: 'data:audio/wav;base64,' + audioWav,
+      kannadaAudioDataUri: 'data:audio/wav;base64,' + audioWav, // We only get one audio file back now
     };
   }
 );
