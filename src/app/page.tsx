@@ -258,7 +258,7 @@ export default function Home() {
                 <span className="font-medium">{CurrentStatus.text}</span>
               </div>
             )}
-            {mode === 'finder' && (status === 'analyzing' || status === 'speaking' || status === 'error') && (
+            {mode === 'finder' && status !== 'idle' && (
                <div className="absolute bottom-2 left-2 bg-black/60 text-white px-3 py-1.5 rounded-full text-sm flex items-center gap-2 shadow-lg">
                 {CurrentStatus.icon}
                 <span className="font-medium">{CurrentStatus.text}</span>
