@@ -41,10 +41,12 @@ export default function Home() {
   const [hasCameraPermission, setHasCameraPermission] = useState<boolean | null>(null);
   const [uploadedImage, setUploadedImage] = useState<string | null>(null);
   const [analysisResult, setAnalysisResult] = useState<AnalysisResult | null>(null);
+  const [kannadaAudioUri, setKannadaAudioUri] = useState<string | null>(null);
 
   const webcamRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
+  const kannadaAudioRef = useRef<HTMLAudioElement>(null);
   const detectionIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -100,6 +102,7 @@ export default function Home() {
     if (status === 'analyzing' || status === 'speaking') return;
     setStatus('analyzing');
     setAnalysisResult(null);
+    setKannadaAudioUri(null);
 
     const result = await processImage({ photoDataUri: imageDataUri });
 
@@ -113,6 +116,9 @@ export default function Home() {
       });
     } else if (result.audioDataUri && audioRef.current) {
       setAnalysisResult({ summary: result.summary!, objects: result.objects!, prioritizedObjects: result.prioritizedObjects });
+      if (result.kannadaAudioDataUri) {
+        setKannadaAudioUri(result.kannadaAudioDataUri);
+      }
       audioRef.current.src = result.audioDataUri;
       audioRef.current.play();
       setStatus('speaking');
@@ -154,18 +160,35 @@ export default function Home() {
   }, [isDetecting, mode, captureAndProcess]);
 
   useEffect(() => {
-    if (audioRef.current) {
-      const handleAudioEnd = () => {
+    const handleEnglishAudioEnd = () => {
+      if (kannadaAudioUri && kannadaAudioRef.current) {
+        kannadaAudioRef.current.src = kannadaAudioUri;
+        kannadaAudioRef.current.play();
+      } else {
         setStatus(isDetecting ? 'scanning' : (mode === 'finder' ? 'idle' : 'stopped'));
-      };
-      audioRef.current.addEventListener('ended', handleAudioEnd);
-      return () => {
-        if (audioRef.current) {
-          audioRef.current.removeEventListener('ended', handleAudioEnd);
-        }
-      };
+      }
+    };
+    
+    const handleKannadaAudioEnd = () => {
+       setStatus(isDetecting ? 'scanning' : (mode === 'finder' ? 'idle' : 'stopped'));
+    };
+
+    if (audioRef.current) {
+      audioRef.current.addEventListener('ended', handleEnglishAudioEnd);
     }
-  }, [isDetecting, mode]);
+    if(kannadaAudioRef.current) {
+      kannadaAudioRef.current.addEventListener('ended', handleKannadaAudioEnd);
+    }
+
+    return () => {
+      if (audioRef.current) {
+        audioRef.current.removeEventListener('ended', handleEnglishAudioEnd);
+      }
+      if (kannadaAudioRef.current) {
+        kannadaAudioRef.current.removeEventListener('ended', handleKannadaAudioEnd);
+      }
+    };
+  }, [isDetecting, mode, kannadaAudioUri]);
 
   const handleToggleDetection = () => {
     if (isDetecting) {
@@ -406,6 +429,7 @@ export default function Home() {
               </>
             )}
             <audio ref={audioRef} className="hidden" />
+            <audio ref={kannadaAudioRef} className="hidden" />
           </CardFooter>
         </div>
         <div className="flex flex-col border-t md:border-t-0 md:border-l border-border/50">

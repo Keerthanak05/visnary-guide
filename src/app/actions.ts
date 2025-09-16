@@ -45,6 +45,7 @@ export async function processImage(input: { photoDataUri: string }) {
     
     return { 
       audioDataUri: result.audioDataUri,
+      kannadaAudioDataUri: result.kannadaAudioDataUri,
       text: result.text,
       summary: result.summary,
       objects: result.objects,

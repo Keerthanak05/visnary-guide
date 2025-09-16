@@ -41,6 +41,7 @@ const DescribeNearbyObjectsOutputSchema = z.object({
     distance: z.string(),
   })).describe("A list of detected objects."),
   audioDataUri: z.string().describe('The audio description of the scene as a data URI.'),
+  kannadaAudioDataUri: z.string().describe('The Kannada audio description of the scene as a data URI.'),
   prioritizedObjects: z.array(z.object({
     label: z.string(),
     reason: z.string(),
@@ -88,7 +89,8 @@ const describeNearbyObjectsFlow = ai.defineFlow(
       descriptionText = `${output.summary}. You see: ${objectDescriptions}`;
     }
 
-    const { media } = await ai.generate({
+    // Generate English audio
+    const { media: englishAudio } = await ai.generate({
       model: 'googleai/gemini-2.5-flash-preview-tts',
       config: {
         responseModalities: ['AUDIO'],
@@ -101,12 +103,44 @@ const describeNearbyObjectsFlow = ai.defineFlow(
       prompt: descriptionText
     });
 
-    if (!media) {
-      throw new Error('no media returned');
+    if (!englishAudio) {
+      throw new Error('no english media returned');
     }
 
-    const audioBuffer = Buffer.from(
-      media.url.substring(media.url.indexOf(',') + 1),
+    const englishAudioBuffer = Buffer.from(
+      englishAudio.url.substring(englishAudio.url.indexOf(',') + 1),
+      'base64'
+    );
+
+    // Translate to Kannada
+    const { text: kannadaText } = await ai.generate({
+      prompt: `Translate the following text to Kannada: ${descriptionText}`
+    });
+
+    if (!kannadaText) {
+      throw new Error('Failed to translate to Kannada.');
+    }
+
+    // Generate Kannada audio
+    const { media: kannadaAudio } = await ai.generate({
+      model: 'googleai/gemini-2.5-flash-preview-tts',
+      config: {
+        responseModalities: ['AUDIO'],
+        speechConfig: {
+          voiceConfig: {
+            prebuiltVoiceConfig: { voiceName: 'Algenib' },
+          },
+        },
+      },
+      prompt: kannadaText
+    });
+    
+    if (!kannadaAudio) {
+        throw new Error('no kannada media returned');
+    }
+
+    const kannadaAudioBuffer = Buffer.from(
+      kannadaAudio.url.substring(kannadaAudio.url.indexOf(',') + 1),
       'base64'
     );
 
@@ -114,7 +148,8 @@ const describeNearbyObjectsFlow = ai.defineFlow(
       text: descriptionText,
       summary: output.summary,
       objects: output.objects,
-      audioDataUri: 'data:audio/wav;base64,' + (await toWav(audioBuffer)),
+      audioDataUri: 'data:audio/wav;base64,' + (await toWav(englishAudioBuffer)),
+      kannadaAudioDataUri: 'data:audio/wav;base64,' + (await toWav(kannadaAudioBuffer)),
     };
   }
 );
