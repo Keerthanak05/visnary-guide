@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useCallback, ChangeEvent } from 'react';
 import { processImage } from '@/app/actions';
 import { useToast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
@@ -8,7 +8,9 @@ import { Card, CardContent, CardFooter, CardHeader } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Logo } from '@/components/icons/logo';
-import { Camera, Zap, Search, Mic, Loader2, Info, Power, PowerOff, AlertTriangle } from 'lucide-react';
+import { Camera, Zap, Search, Mic, Loader2, Info, Power, PowerOff, AlertTriangle, Upload } from 'lucide-react';
+import Image from 'next/image';
+import { Input } from '@/components/ui/input';
 
 type Status = 'idle' | 'initializing' | 'scanning' | 'analyzing' | 'speaking' | 'error' | 'stopped';
 type Mode = 'navigation' | 'finder';
@@ -29,11 +31,13 @@ export default function Home() {
   const [status, setStatus] = useState<Status>('idle');
   const [mode, setMode] = useState<Mode>('navigation');
   const [hasCameraPermission, setHasCameraPermission] = useState<boolean | null>(null);
+  const [uploadedImage, setUploadedImage] = useState<string | null>(null);
   
   const webcamRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
   const detectionIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const { toast } = useToast();
 
@@ -42,6 +46,7 @@ export default function Home() {
   }, []);
 
   const startWebcam = useCallback(async () => {
+    if (isDetecting) return;
     setStatus('initializing');
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ 
@@ -65,7 +70,7 @@ export default function Home() {
         description: "Could not access the camera. Please check permissions and try again.",
       });
     }
-  }, [toast]);
+  }, [toast, isDetecting]);
 
   const stopWebcam = useCallback(() => {
     if (detectionIntervalRef.current) {
@@ -81,38 +86,42 @@ export default function Home() {
     setStatus('stopped');
   }, []);
 
+  const processSingleImage = useCallback(async (imageDataUri: string) => {
+    if (status === 'analyzing' || status === 'speaking') return;
+    setStatus('analyzing');
+    
+    const result = await processImage({ photoDataUri: imageDataUri });
+    
+    if (result.error) {
+      console.error(result.error);
+      setStatus('error');
+      toast({
+        variant: "destructive",
+        title: "Analysis Error",
+        description: "Could not analyze the image.",
+      });
+    } else if (result.audioDataUri && audioRef.current) {
+      audioRef.current.src = result.audioDataUri;
+      audioRef.current.play();
+      setStatus('speaking');
+    } else {
+      setStatus('idle');
+    }
+  }, [status, toast]);
+
+
   const captureAndProcess = useCallback(async () => {
     if (webcamRef.current && canvasRef.current && status !== 'analyzing' && status !== 'speaking') {
-      setStatus('analyzing');
-      
       const video = webcamRef.current;
       const canvas = canvasRef.current;
       canvas.width = video.videoWidth;
       canvas.height = video.videoHeight;
       const context = canvas.getContext('2d');
       context?.drawImage(video, 0, 0, video.videoWidth, video.videoHeight);
-      
       const photoDataUri = canvas.toDataURL('image/jpeg');
-      
-      const result = await processImage({ photoDataUri });
-      
-      if (result.error) {
-        console.error(result.error);
-        setStatus('error');
-        toast({
-          variant: "destructive",
-          title: "Analysis Error",
-          description: "Could not analyze the image.",
-        });
-      } else if (result.audioDataUri && audioRef.current) {
-        audioRef.current.src = result.audioDataUri;
-        audioRef.current.play();
-        setStatus('speaking');
-      } else {
-        setStatus(isDetecting ? 'scanning' : 'stopped');
-      }
+      await processSingleImage(photoDataUri);
     }
-  }, [status, toast, isDetecting]);
+  }, [status, processSingleImage]);
 
   useEffect(() => {
     if (isDetecting && mode === 'navigation') {
@@ -135,12 +144,12 @@ export default function Home() {
   useEffect(() => {
     if(audioRef.current) {
       const handleAudioEnd = () => {
-        setStatus(isDetecting ? 'scanning' : 'stopped');
+        setStatus(isDetecting ? 'scanning' : (mode === 'finder' ? 'idle' : 'stopped'));
       };
       audioRef.current.addEventListener('ended', handleAudioEnd);
       return () => audioRef.current?.removeEventListener('ended', handleAudioEnd);
     }
-  }, [isDetecting]);
+  }, [isDetecting, mode]);
 
   const handleToggleDetection = () => {
     if (isDetecting) {
@@ -156,6 +165,32 @@ export default function Home() {
     };
   }, [stopWebcam]);
 
+  const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const dataUri = e.target?.result as string;
+        setUploadedImage(dataUri);
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const handleAnalyzeUploadedImage = () => {
+    if (uploadedImage) {
+      processSingleImage(uploadedImage);
+    }
+  };
+  
+  useEffect(() => {
+    // When switching modes, stop camera and clear uploaded image
+    stopWebcam();
+    setUploadedImage(null);
+    setStatus('idle');
+  }, [mode, stopWebcam]);
+
+
   if (!isClient) {
     return (
       <div className="flex min-h-screen w-full flex-col items-center justify-center bg-background p-4">
@@ -166,6 +201,36 @@ export default function Home() {
 
   const CurrentStatus = statusInfo[status];
 
+  const renderImagePreview = () => {
+    if (mode === 'finder' && uploadedImage) {
+      return <Image src={uploadedImage} alt="Uploaded preview" layout="fill" objectFit="contain" />;
+    }
+    if (mode === 'navigation') {
+      return (
+         <video
+            ref={webcamRef}
+            autoPlay
+            playsInline
+            muted
+            className="h-full w-full object-cover"
+          />
+      );
+    }
+    
+    // Placeholder for finder mode or if camera is off in nav mode
+    const Icon = mode === 'finder' ? Upload : Camera;
+    const title = mode === 'finder' ? 'Upload an Image' : 'Camera is off';
+    const description = mode === 'finder' ? 'Select a photo from your device to analyze' : 'Press "Start Visionary Guide" to begin';
+    
+    return (
+      <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/60 text-primary-foreground p-4">
+        <Icon className="h-16 w-16 mb-4 opacity-70" />
+        <p className="text-center font-semibold">{title}</p>
+        <p className="text-center text-sm text-muted-foreground">{description}</p>
+      </div>
+    );
+  };
+
   return (
     <main className="flex min-h-screen w-full flex-col items-center justify-center bg-background p-4 sm:p-6 lg:p-8">
       <Card className="w-full max-w-2xl shadow-2xl border-2 border-primary/20">
@@ -174,86 +239,93 @@ export default function Home() {
         </CardHeader>
         <CardContent className="space-y-6">
           <div className="aspect-video w-full bg-muted rounded-lg overflow-hidden relative border">
-            <video
-              ref={webcamRef}
-              autoPlay
-              playsInline
-              muted
-              className="h-full w-full object-cover"
-            />
+            {renderImagePreview()}
             <canvas ref={canvasRef} className="hidden" />
-            {hasCameraPermission === false && (
+             {hasCameraPermission === false && mode === 'navigation' && (
               <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/70 text-primary-foreground p-4">
                  <Alert variant="destructive" className="max-w-md">
                   <AlertTriangle className="h-4 w-4" />
                   <AlertTitle>Camera Access Denied</AlertTitle>
                   <AlertDescription>
-                    Visionary Guide needs camera access to work. Please grant permission in your browser settings.
+                    Visionary Guide needs camera access for Navigation mode. You can use the Object Finder mode to upload images instead.
                   </AlertDescription>
                 </Alert>
               </div>
             )}
-            {!isDetecting && status !== 'initializing' && hasCameraPermission !== false && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/60 text-primary-foreground p-4">
-                <Camera className="h-16 w-16 mb-4 opacity-70" />
-                <p className="text-center font-semibold">Camera is off</p>
-                <p className="text-center text-sm text-muted-foreground">Press "Start Visionary Guide" to begin</p>
+             {mode === 'navigation' && isDetecting && (
+              <div className="absolute bottom-2 left-2 bg-black/60 text-white px-3 py-1.5 rounded-full text-sm flex items-center gap-2 shadow-lg">
+                {CurrentStatus.icon}
+                <span className="font-medium">{CurrentStatus.text}</span>
               </div>
             )}
-            <div className="absolute bottom-2 left-2 bg-black/60 text-white px-3 py-1.5 rounded-full text-sm flex items-center gap-2 shadow-lg">
-              {CurrentStatus.icon}
-              <span className="font-medium">{CurrentStatus.text}</span>
-            </div>
+            {mode === 'finder' && (status === 'analyzing' || status === 'speaking' || status === 'error') && (
+               <div className="absolute bottom-2 left-2 bg-black/60 text-white px-3 py-1.5 rounded-full text-sm flex items-center gap-2 shadow-lg">
+                {CurrentStatus.icon}
+                <span className="font-medium">{CurrentStatus.text}</span>
+              </div>
+            )}
           </div>
-
-          {hasCameraPermission === false && (
-             <Alert variant="destructive">
-              <AlertTriangle className="h-4 w-4" />
-              <AlertTitle>Camera Access Required</AlertTitle>
-              <AlertDescription>
-                Please allow camera access in your browser settings to use this feature. The application will not work correctly without it.
-              </AlertDescription>
-            </Alert>
-          )}
 
           <Tabs value={mode} onValueChange={(v) => setMode(v as Mode)} className="w-full">
             <TabsList className="grid w-full grid-cols-2">
               <TabsTrigger value="navigation">
                 <Zap className="mr-2 h-4 w-4" /> Navigation
               </TabsTrigger>
-              <TabsTrigger value="finder" disabled>
+              <TabsTrigger value="finder">
                 <Search className="mr-2 h-4 w-4" /> Object Finder
               </TabsTrigger>
             </TabsList>
             <TabsContent value="navigation" className="mt-4 text-sm text-muted-foreground">
               <p>In Navigation Mode, the app continuously scans your surroundings and announces potential obstacles and important objects to help you move safely.</p>
             </TabsContent>
-            <TabsContent value="finder" className="mt-4 space-y-2">
+            <TabsContent value="finder" className="mt-4 space-y-4">
                 <p className="text-sm text-muted-foreground">
-                    This feature is coming soon! In the future, you will be able to search for specific objects in your environment.
+                    Upload an image to identify objects within it. This is a great alternative if you can't use your camera or want to analyze a specific picture.
                 </p>
+                <Input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleFileChange}
+                  className="hidden"
+                />
+                 <Button onClick={() => fileInputRef.current?.click()} className="w-full" variant="outline">
+                  <Upload className="mr-2 h-4 w-4" /> Choose Image
+                </Button>
             </TabsContent>
           </Tabs>
 
         </CardContent>
         <CardFooter className="flex flex-col gap-4">
-          <Button
-            onClick={handleToggleDetection}
-            className="w-full text-lg py-7"
-            size="lg"
-            variant={isDetecting ? "destructive" : "default"}
-            disabled={status === 'initializing' || hasCameraPermission === false}
-          >
-            {isDetecting ? (
-              <>
-                <PowerOff className="mr-2 h-5 w-5" /> Stop
-              </>
-            ) : (
-              <>
-                <Power className="mr-2 h-5 w-5" /> Start Visionary Guide
-              </>
-            )}
-          </Button>
+          {mode === 'navigation' && (
+            <Button
+              onClick={handleToggleDetection}
+              className="w-full text-lg py-7"
+              size="lg"
+              variant={isDetecting ? "destructive" : "default"}
+              disabled={status === 'initializing' || hasCameraPermission === false}
+            >
+              {isDetecting ? (
+                <>
+                  <PowerOff className="mr-2 h-5 w-5" /> Stop Navigation
+                </>
+              ) : (
+                <>
+                  <Power className="mr-2 h-5 w-5" /> Start Navigation
+                </>
+              )}
+            </Button>
+          )}
+           {mode === 'finder' && (
+            <Button
+              onClick={handleAnalyzeUploadedImage}
+              className="w-full text-lg py-7"
+              size="lg"
+              disabled={!uploadedImage || status === 'analyzing' || status === 'speaking'}
+            >
+              <Search className="mr-2 h-5 w-5" /> Analyze Uploaded Image
+            </Button>
+          )}
           <audio ref={audioRef} className="hidden" />
         </CardFooter>
       </Card>
