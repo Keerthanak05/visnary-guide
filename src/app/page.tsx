@@ -8,7 +8,7 @@ import { Card, CardContent, CardFooter, CardHeader } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Logo } from '@/components/icons/logo';
-import { Camera, Zap, Search, Mic, Loader2, Info, Power, PowerOff, AlertTriangle, Upload, FileText, Bot } from 'lucide-react';
+import { Camera, Zap, Search, Mic, Loader2, Info, Power, PowerOff, AlertTriangle, Upload, FileText, Bot, ShieldAlert } from 'lucide-react';
 import Image from 'next/image';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -19,7 +19,8 @@ type Mode = 'navigation' | 'finder';
 
 interface AnalysisResult {
   summary: string;
-  objects: { name: string; description: string }[];
+  objects: { name: string; description: string, isObstacle: boolean }[];
+  prioritizedObjects?: { label: string; reason: string }[];
 }
 
 const statusInfo: Record<Status, { text: string; icon: React.ReactNode }> = {
@@ -111,7 +112,7 @@ export default function Home() {
         description: "Could not analyze the image.",
       });
     } else if (result.audioDataUri && audioRef.current) {
-      setAnalysisResult({ summary: result.summary!, objects: result.objects! });
+      setAnalysisResult({ summary: result.summary!, objects: result.objects!, prioritizedObjects: result.prioritizedObjects });
       audioRef.current.src = result.audioDataUri;
       audioRef.current.play();
       setStatus('speaking');
@@ -275,7 +276,7 @@ export default function Home() {
     }
 
     return (
-      <div className="space-y-4">
+      <div className="space-y-6">
         <div>
             <div className="flex items-center gap-3 mb-2">
                 <FileText className="h-5 w-5" />
@@ -284,14 +285,30 @@ export default function Home() {
             <p className="text-muted-foreground">{analysisResult.summary}</p>
         </div>
         
+        {analysisResult.prioritizedObjects && analysisResult.prioritizedObjects.length > 0 && (
+          <div>
+            <h4 className="text-md font-semibold mb-2 flex items-center gap-2"><ShieldAlert className="h-5 w-5 text-amber-500" /> Prioritized for You</h4>
+            <ScrollArea className="h-24">
+                <div className="space-y-3">
+                {analysisResult.prioritizedObjects.map((obj, index) => (
+                    <div key={index} className="flex gap-3 items-start">
+                        <Badge variant="default" className="whitespace-nowrap h-min mt-1 capitalize">{obj.label}</Badge>
+                        <p className="text-sm text-muted-foreground">{obj.reason}</p>
+                    </div>
+                ))}
+                </div>
+            </ScrollArea>
+          </div>
+        )}
+
         {analysisResult.objects && analysisResult.objects.length > 0 && (
           <div>
-            <h4 className="text-md font-semibold mb-2">Detected Objects</h4>
-            <ScrollArea className="h-32">
+            <h4 className="text-md font-semibold mb-2">All Detected Objects</h4>
+            <ScrollArea className="h-40">
                 <div className="space-y-2">
                 {analysisResult.objects.map((obj, index) => (
-                    <div key={index} className="flex gap-2">
-                        <Badge variant="secondary" className="whitespace-nowrap h-min">{obj.name}</Badge>
+                    <div key={index} className="flex gap-2 items-start">
+                        <Badge variant={obj.isObstacle ? "destructive" : "secondary"} className="whitespace-nowrap h-min mt-1 capitalize">{obj.name}</Badge>
                         <p className="text-sm text-muted-foreground">{obj.description}</p>
                     </div>
                 ))}
@@ -299,6 +316,7 @@ export default function Home() {
             </ScrollArea>
           </div>
         )}
+
       </div>
     );
   };

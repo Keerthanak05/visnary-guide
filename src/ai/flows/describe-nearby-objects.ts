@@ -25,6 +25,8 @@ const ObjectDescriptionSchema = z.object({
   objects: z.array(z.object({
     name: z.string().describe("The name of the object."),
     description: z.string().describe("A brief description of the object's location and state."),
+    isObstacle: z.boolean().describe("Whether the object is a potential obstacle for navigation."),
+    distance: z.string().describe("Estimated distance from the user (e.g., 'close', 'medium', 'far').")
   })).describe("A list of objects detected in the image."),
   summary: z.string().describe("A concise summary of the scene to provide overall context.")
 });
@@ -35,8 +37,14 @@ const DescribeNearbyObjectsOutputSchema = z.object({
   objects: z.array(z.object({
     name: z.string(),
     description: z.string(),
+    isObstacle: z.boolean(),
+    distance: z.string(),
   })).describe("A list of detected objects."),
   audioDataUri: z.string().describe('The audio description of the scene as a data URI.'),
+  prioritizedObjects: z.array(z.object({
+    label: z.string(),
+    reason: z.string(),
+  })).optional().describe("A list of objects prioritized for audible output."),
 });
 export type DescribeNearbyObjectsOutput = z.infer<typeof DescribeNearbyObjectsOutputSchema>;
 
@@ -54,8 +62,9 @@ const objectDetectionPrompt = ai.definePrompt({
 
   1.  **Identify Key Objects:** List the most prominent objects in the scene.
   2.  **Describe Location:** For each object, describe its position (e.g., "in front of you," "to your left," "on the floor").
-  3.  **Provide a Summary:** Give a brief, one-sentence summary of the overall scene (e.g., "You are in a living room with a sofa and a coffee table," or "You are on a sidewalk with a bicycle parked to your right.").
-  4.  **Prioritize:** Announce the most immediate and important objects first.
+  3.  **Assess Obstacles:** Determine if each object is a potential obstacle to movement (e.g., a chair in the path, a low-hanging sign).
+  4.  **Estimate Distance:** Categorize the distance of each object as 'close', 'medium', or 'far'.
+  5.  **Provide a Summary:** Give a brief, one-sentence summary of the overall scene (e.g., "You are in a living room with a sofa and a coffee table," or "You are on a sidewalk with a bicycle parked to your right.").
 
   Image: {{media url=photoDataUri}}
   `,

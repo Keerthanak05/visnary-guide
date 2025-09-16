@@ -8,6 +8,19 @@ const processImageSchema = z.object({
   photoDataUri: z.string().startsWith('data:'),
 });
 
+const distanceToNumber = (distance: string): number => {
+    switch (distance.toLowerCase()) {
+        case 'close':
+            return 1;
+        case 'medium':
+            return 5;
+        case 'far':
+            return 10;
+        default:
+            return 10;
+    }
+}
+
 export async function processImage(input: { photoDataUri: string }) {
   const validatedInput = processImageSchema.safeParse(input);
 
@@ -18,24 +31,24 @@ export async function processImage(input: { photoDataUri: string }) {
   try {
     const result = await describeNearbyObjects(validatedInput.data);
     
-    // This part was missing. Now we call the prioritization flow.
+    let priorityResult;
     if (result.objects && result.objects.length > 0) {
       const priorityInput = {
         detectedObjects: result.objects.map(obj => ({
           label: obj.name,
-          distance: 1, // Placeholder distance
-          isObstacle: true, // Placeholder
+          distance: distanceToNumber(obj.distance),
+          isObstacle: obj.isObstacle,
         }))
       };
-      // We are not using the output of this flow yet, but this is where it would be used.
-      // const priorityResult = await prioritizeAudibleOutput(priorityInput);
+      priorityResult = await prioritizeAudibleOutput(priorityInput);
     }
     
     return { 
       audioDataUri: result.audioDataUri,
       text: result.text,
       summary: result.summary,
-      objects: result.objects
+      objects: result.objects,
+      prioritizedObjects: priorityResult?.audibleObjects
     };
   } catch (e) {
     console.error(e);
