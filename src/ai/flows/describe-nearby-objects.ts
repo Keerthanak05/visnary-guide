@@ -21,6 +21,14 @@ const DescribeNearbyObjectsInputSchema = z.object({
 });
 export type DescribeNearbyObjectsInput = z.infer<typeof DescribeNearbyObjectsInputSchema>;
 
+const ObjectDescriptionSchema = z.object({
+  objects: z.array(z.object({
+    name: z.string().describe("The name of the object."),
+    description: z.string().describe("A brief description of the object's location and state."),
+  })).describe("A list of objects detected in the image."),
+  summary: z.string().describe("A concise summary of the scene to provide overall context.")
+});
+
 const DescribeNearbyObjectsOutputSchema = z.object({
   audioDataUri: z.string().describe('The audio description of the scene as a data URI.'),
 });
@@ -33,10 +41,15 @@ export async function describeNearbyObjects(input: DescribeNearbyObjectsInput): 
 const objectDetectionPrompt = ai.definePrompt({
   name: 'objectDetectionPrompt',
   input: {schema: DescribeNearbyObjectsInputSchema},
-  output: {schema: z.string().describe('A text description of the objects detected in the image.')},
+  output: {schema: ObjectDescriptionSchema},
   prompt: `You are an AI assistant designed to help visually impaired users understand their surroundings.
-  Analyze the image provided and describe the objects you see in a concise and clear manner.
-  Focus on providing information that would be most helpful for navigation and avoiding obstacles.
+  Analyze the image provided and describe the objects you see in a structured format.
+  Focus on providing information that is most helpful for navigation and safety.
+
+  1.  **Identify Key Objects:** List the most prominent objects in the scene.
+  2.  **Describe Location:** For each object, describe its position (e.g., "in front of you," "to your left," "on the floor").
+  3.  **Provide a Summary:** Give a brief, one-sentence summary of the overall scene (e.g., "You are in a living room with a sofa and a coffee table," or "You are on a sidewalk with a bicycle parked to your right.").
+  4.  **Prioritize:** Announce the most immediate and important objects first.
 
   Image: {{media url=photoDataUri}}
   `,
@@ -49,7 +62,16 @@ const describeNearbyObjectsFlow = ai.defineFlow(
     outputSchema: DescribeNearbyObjectsOutputSchema,
   },
   async input => {
-    const {text} = await objectDetectionPrompt(input);
+    const {output} = await objectDetectionPrompt(input);
+    if (!output) {
+      throw new Error('Failed to get a description from the model.');
+    }
+    
+    let descriptionText = output.summary;
+    if(output.objects && output.objects.length > 0) {
+      const objectDescriptions = output.objects.map(obj => `${obj.name} ${obj.description}`).join('. ');
+      descriptionText = `${output.summary}. You see: ${objectDescriptions}`;
+    }
 
     const { media } = await ai.generate({
       model: 'googleai/gemini-2.5-flash-preview-tts',
@@ -61,11 +83,13 @@ const describeNearbyObjectsFlow = ai.defineFlow(
           },
         },
       },
-      prompt: text
+      prompt: descriptionText
     });
+
     if (!media) {
       throw new Error('no media returned');
     }
+
     const audioBuffer = Buffer.from(
       media.url.substring(media.url.indexOf(',') + 1),
       'base64'
