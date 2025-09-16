@@ -160,10 +160,13 @@ export default function Home() {
   }, [isDetecting, mode, captureAndProcess]);
 
   useEffect(() => {
+    const currentAudioRef = audioRef.current;
+    const currentKannadaAudioRef = kannadaAudioRef.current;
+
     const handleEnglishAudioEnd = () => {
-      if (kannadaAudioUri && kannadaAudioRef.current) {
-        kannadaAudioRef.current.src = kannadaAudioUri;
-        kannadaAudioRef.current.play();
+      if (kannadaAudioUri && currentKannadaAudioRef) {
+        currentKannadaAudioRef.src = kannadaAudioUri;
+        currentKannadaAudioRef.play();
       } else {
         setStatus(isDetecting ? 'scanning' : (mode === 'finder' ? 'idle' : 'stopped'));
       }
@@ -173,19 +176,19 @@ export default function Home() {
        setStatus(isDetecting ? 'scanning' : (mode === 'finder' ? 'idle' : 'stopped'));
     };
 
-    if (audioRef.current) {
-      audioRef.current.addEventListener('ended', handleEnglishAudioEnd);
+    if (currentAudioRef) {
+      currentAudioRef.addEventListener('ended', handleEnglishAudioEnd);
     }
-    if(kannadaAudioRef.current) {
-      kannadaAudioRef.current.addEventListener('ended', handleKannadaAudioEnd);
+    if(currentKannadaAudioRef) {
+      currentKannadaAudioRef.addEventListener('ended', handleKannadaAudioEnd);
     }
 
     return () => {
-      if (audioRef.current) {
-        audioRef.current.removeEventListener('ended', handleEnglishAudioEnd);
+      if (currentAudioRef) {
+        currentAudioRef.removeEventListener('ended', handleEnglishAudioEnd);
       }
-      if (kannadaAudioRef.current) {
-        kannadaAudioRef.current.removeEventListener('ended', handleKannadaAudioEnd);
+      if (currentKannadaAudioRef) {
+        currentKannadaAudioRef.removeEventListener('ended', handleKannadaAudioEnd);
       }
     };
   }, [isDetecting, mode, kannadaAudioUri]);
