@@ -6,10 +6,9 @@ import { useToast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardFooter, CardHeader } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Logo } from '@/components/icons/logo';
-import { Camera, Zap, Search, Mic, Loader2, Info, Power, PowerOff } from 'lucide-react';
+import { Camera, Zap, Search, Mic, Loader2, Info, Power, PowerOff, AlertTriangle } from 'lucide-react';
 
 type Status = 'idle' | 'initializing' | 'scanning' | 'analyzing' | 'speaking' | 'error' | 'stopped';
 type Mode = 'navigation' | 'finder';
@@ -29,6 +28,7 @@ export default function Home() {
   const [isDetecting, setIsDetecting] = useState(false);
   const [status, setStatus] = useState<Status>('idle');
   const [mode, setMode] = useState<Mode>('navigation');
+  const [hasCameraPermission, setHasCameraPermission] = useState<boolean | null>(null);
   
   const webcamRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -47,6 +47,7 @@ export default function Home() {
       const stream = await navigator.mediaDevices.getUserMedia({ 
         video: { facingMode: "environment" } 
       });
+      setHasCameraPermission(true);
       if (webcamRef.current) {
         webcamRef.current.srcObject = stream;
         webcamRef.current.onloadedmetadata = () => {
@@ -55,6 +56,7 @@ export default function Home() {
       }
     } catch (err) {
       console.error("Error accessing webcam:", err);
+      setHasCameraPermission(false);
       setStatus('error');
       toast({
         variant: "destructive",
@@ -180,6 +182,17 @@ export default function Home() {
               className="h-full w-full object-cover"
             />
             <canvas ref={canvasRef} className="hidden" />
+            {isDetecting && hasCameraPermission === false && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/70 text-primary-foreground p-4">
+                 <Alert variant="destructive" className="max-w-md">
+                  <AlertTriangle className="h-4 w-4" />
+                  <AlertTitle>Camera Access Denied</AlertTitle>
+                  <AlertDescription>
+                    Visionary Guide needs camera access to work. Please grant permission in your browser settings.
+                  </AlertDescription>
+                </Alert>
+              </div>
+            )}
             {!isDetecting && status !== 'initializing' &&(
               <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/60 text-primary-foreground p-4">
                 <Camera className="h-16 w-16 mb-4 opacity-70" />
@@ -192,6 +205,16 @@ export default function Home() {
               <span className="font-medium">{CurrentStatus.text}</span>
             </div>
           </div>
+
+          {isDetecting && hasCameraPermission === false && (
+             <Alert variant="destructive">
+              <AlertTriangle className="h-4 w-4" />
+              <AlertTitle>Camera Access Required</AlertTitle>
+              <AlertDescription>
+                Please allow camera access in your browser settings to use this feature. The application will not work correctly without it.
+              </AlertDescription>
+            </Alert>
+          )}
 
           <Tabs value={mode} onValueChange={(v) => setMode(v as Mode)} className="w-full">
             <TabsList className="grid w-full grid-cols-2">
@@ -239,3 +262,5 @@ export default function Home() {
     </main>
   );
 }
+
+    
