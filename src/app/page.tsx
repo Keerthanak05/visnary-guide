@@ -114,6 +114,7 @@ export default function Home() {
         title: "Analysis Error",
         description: "Could not analyze the image.",
       });
+      setStatus(isDetecting ? 'scanning' : (mode === 'finder' ? 'idle' : 'stopped'));
     } else if (result.audioDataUri && audioRef.current) {
       setAnalysisResult({ summary: result.summary!, objects: result.objects!, prioritizedObjects: result.prioritizedObjects });
       if (result.kannadaAudioDataUri) {
@@ -168,12 +169,14 @@ export default function Home() {
         currentKannadaAudioRef.src = kannadaAudioUri;
         currentKannadaAudioRef.play();
       } else {
-        setStatus(isDetecting ? 'scanning' : (mode === 'finder' ? 'idle' : 'stopped'));
+        const newStatus = isDetecting ? 'scanning' : (mode === 'finder' ? 'idle' : 'stopped');
+        setStatus(newStatus);
       }
     };
     
     const handleKannadaAudioEnd = () => {
-       setStatus(isDetecting ? 'scanning' : (mode === 'finder' ? 'idle' : 'stopped'));
+       const newStatus = isDetecting ? 'scanning' : (mode === 'finder' ? 'idle' : 'stopped');
+       setStatus(newStatus);
     };
 
     if (currentAudioRef) {
