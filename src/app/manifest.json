@@ -1,0 +1,16 @@
+{
+  "name": "Visionary Guide",
+  "short_name": "Visionary Guide",
+  "description": "An AI-powered assistant for the visually impaired to navigate their surroundings.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F0F2F5",
+  "theme_color": "#3F51B5",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
